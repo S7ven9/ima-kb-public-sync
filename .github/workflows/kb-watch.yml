@@ -1,14 +1,18 @@
 name: ima-sync
+
 on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+
 permissions:
   actions: write
   contents: read
+
 concurrency:
   group: ima-sync
   cancel-in-progress: false
+
 jobs:
   watch:
     runs-on: ubuntu-latest
@@ -32,16 +36,12 @@ jobs:
           IMA_OPENAPI_APIKEY: ${{ secrets.IMA_OPENAPI_APIKEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
-          if [ ! -f watch_state.json ]; then
-            echo "=== INIT (first run) ==="
-            python3 kb_watch.py --init > /tmp/init.log 2>&1
-            tail -2 /tmp/init.log
-          else
-            echo "=== STATE RESTORED ==="
-          fi
-          python3 kb_watch.py --once > /tmp/r.log 2>&1
+          set +e
+          python3 kb_watch.py --once > /tmp/w.log 2>&1
+          grep -E 'KB items=|done[.] new=' /tmp/w.log || true
+          python3 ima_to_notion.py > /tmp/s.log 2>&1
           ec=$?
-          grep -E 'KB items=|done[.] new=|=== done:' /tmp/r.log || true
+          grep -E '=== done:' /tmp/s.log || true
           echo "exit=$ec"
           exit $ec
       - if: always()
