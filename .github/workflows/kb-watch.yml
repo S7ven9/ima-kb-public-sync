@@ -27,7 +27,7 @@ jobs:
           IMA_OPENAPI_APIKEY: ${{ secrets.IMA_OPENAPI_APIKEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
-          [ -f watch_state.json ] || python3 kb_watch.py --init >/dev/null 2>&1
+          [ -f watch_state.json ] || python3 kb_watch.py --init 
           python3 kb_watch.py --once >/tmp/r.log 2>&1
           ec=$?
           grep -E 'KB items=|done[.] new=|=== done:' /tmp/r.log || true
