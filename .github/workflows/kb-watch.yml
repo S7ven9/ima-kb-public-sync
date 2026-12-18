@@ -6,27 +6,48 @@ on:
 permissions:
   actions: write
   contents: read
+concurrency:
+  group: ima-sync
+  cancel-in-progress: false
 jobs:
   watch:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            watch_state.json
+            state.json
+          key: ima-state-${{ github.run_id }}
+          restore-keys: |
+            ima-state-
       - env:
           IMA_OPENAPI_CLIENTID: ${{ secrets.IMA_OPENAPI_CLIENTID }}
           IMA_OPENAPI_APIKEY: ${{ secrets.IMA_OPENAPI_APIKEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
           if [ ! -f watch_state.json ]; then
-            echo "=== INIT START ==="
-            python3 kb_watch.py --init 2>&1 | head -30
-            echo "=== INIT DONE ==="
+            echo "=== INIT (first run) ==="
+            python3 kb_watch.py --init > /tmp/init.log 2>&1
+            tail -2 /tmp/init.log
+          else
+            echo "=== STATE RESTORED ==="
           fi
-          echo "=== ONCE START ==="
-          python3 kb_watch.py --once >/tmp/r.log 2>&1
+          python3 kb_watch.py --once > /tmp/r.log 2>&1
           ec=$?
           grep -E 'KB items=|done[.] new=|=== done:' /tmp/r.log || true
           echo "exit=$ec"
+          exit $ec
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            watch_state.json
+            state.json
+          key: ima-state-${{ github.run_id }}
