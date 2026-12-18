@@ -15,27 +15,18 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            watch_state.json
-            state.json
-          key: ima-${{ github.run_id }}
-          restore-keys: ima-
       - env:
           IMA_OPENAPI_CLIENTID: ${{ secrets.IMA_OPENAPI_CLIENTID }}
           IMA_OPENAPI_APIKEY: ${{ secrets.IMA_OPENAPI_APIKEY }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
-          [ -f watch_state.json ] || python3 kb_watch.py --init 
+          if [ ! -f watch_state.json ]; then
+            echo "=== INIT START ==="
+            python3 kb_watch.py --init 2>&1 | head -30
+            echo "=== INIT DONE ==="
+          fi
+          echo "=== ONCE START ==="
           python3 kb_watch.py --once >/tmp/r.log 2>&1
           ec=$?
           grep -E 'KB items=|done[.] new=|=== done:' /tmp/r.log || true
           echo "exit=$ec"
-      - if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            watch_state.json
-            state.json
-          key: ima-${{ github.run_id }}
