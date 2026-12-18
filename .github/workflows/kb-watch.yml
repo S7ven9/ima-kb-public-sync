@@ -1,0 +1,71 @@
+name: ima 知识库新上传自动同步 Notion（公开仓库脱敏版）
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install deps
+        run: pip install requests beautifulsoup4
+
+      - name: Restore state cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            watch_state.json
+            state.json
+          key: ima-kb-state-${{ github.run_id }}
+          restore-keys: |
+            ima-kb-state-
+
+      - name: Init state on first run
+        env:
+          IMA_OPENAPI_CLIENTID: ${{ secrets.IMA_OPENAPI_CLIENTID }}
+          IMA_OPENAPI_APIKEY: ${{ secrets.IMA_OPENAPI_APIKEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: |
+          if [ ! -f watch_state.json ]; then
+            python3 kb_watch.py --init > /dev/null 2>&1
+            echo "state initialized"
+          else
+            echo "state restored from cache"
+          fi
+
+      - name: Detect new items and sync to Notion
+        env:
+          IMA_OPENAPI_CLIENTID: ${{ secrets.IMA_OPENAPI_CLIENTID }}
+          IMA_OPENAPI_APIKEY: ${{ secrets.IMA_OPENAPI_APIKEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: |
+          set +e
+          python3 kb_watch.py --once > /tmp/kb-run.log 2>&1
+          ec=$?
+          grep -E 'KB items=|done[.] new=|=== done:|initialized:' /tmp/kb-run.log || true
+          echo "exit=$ec"
+          exit $ec
+
+      - name: Save state cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            watch_state.json
+            state.json
+          key: ima-kb-state-${{ github.run_id }}
